@@ -95,6 +95,13 @@ fi
 
 validate_jwt_secret_key "${JWT_SECRET_KEY:-}" || return 1
 
+for var in ANTHROPIC_API_KEY VOYAGE_API_KEY; do
+    if [ -z "${!var:-}" ]; then
+        echo -e "${RED}Error: $var must be set.${NC}"
+        return 1
+    fi
+done
+
 if [[ "$ENV" != "development" && "${APP_ENV:-}" != "$ENV" ]]; then
     echo -e "${RED}Error: APP_ENV resolved to '${APP_ENV:-unset}' while '$ENV' was requested.${NC}"
     echo -e "${PURPLE}Fix the environment file so APP_ENV matches the requested environment.${NC}"

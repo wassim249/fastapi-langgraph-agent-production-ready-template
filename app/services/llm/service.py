@@ -15,7 +15,7 @@ from typing import (
 
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import BaseMessage
-from openai import (
+from anthropic import (
     APIError,
     APITimeoutError,
     RateLimitError,
@@ -57,25 +57,20 @@ class LLMService:
         self._bound_tools: List = []
 
         all_names = LLMRegistry.get_all_names()
-        try:
-            self._current_model_index = all_names.index(settings.DEFAULT_LLM_MODEL)
-            self._llm = LLMRegistry.get(settings.DEFAULT_LLM_MODEL)
-            logger.info(
-                "llm_service_initialized",
-                default_model=settings.DEFAULT_LLM_MODEL,
-                model_index=self._current_model_index,
-                total_models=len(all_names),
-                environment=settings.ENVIRONMENT.value,
+        if settings.DEFAULT_LLM_MODEL not in all_names:
+            raise ValueError(
+                f"default model '{settings.DEFAULT_LLM_MODEL}' is not registered; "
+                f"available models: {', '.join(all_names)}"
             )
-        except Exception as e:
-            self._current_model_index = 0
-            self._llm = LLMRegistry.LLMS[0]["llm"]
-            logger.warning(
-                "default_model_not_found_using_first",
-                requested=settings.DEFAULT_LLM_MODEL,
-                using=all_names[0] if all_names else "none",
-                error=str(e),
-            )
+        self._current_model_index = all_names.index(settings.DEFAULT_LLM_MODEL)
+        self._llm = LLMRegistry.get(settings.DEFAULT_LLM_MODEL)
+        logger.info(
+            "llm_service_initialized",
+            default_model=settings.DEFAULT_LLM_MODEL,
+            model_index=self._current_model_index,
+            total_models=len(all_names),
+            environment=settings.ENVIRONMENT.value,
+        )
 
     # ------------------------------------------------------------------
     # Public API
@@ -217,8 +212,8 @@ class LLMService:
             )
             raise
 
-    def _switch_to_next_model(self) -> bool:
-        """Advance the default model to the next entry in the registry (circular).
+    def _switch_to_model(self, next_index: int) -> bool:
+        """Switch the default model while preserving any bound tools.
 
         Mutates ``self._llm`` and ``self._current_model_index`` so tool bindings
         survive model switches on the default agent path.
@@ -227,7 +222,6 @@ class LLMService:
             ``True`` on success, ``False`` if the switch failed.
         """
         try:
-            next_index = (self._current_model_index + 1) % len(LLMRegistry.LLMS)
             next_entry = LLMRegistry.get_model_at_index(next_index)
             logger.warning(
                 "switching_to_next_model",
@@ -270,9 +264,6 @@ class LLMService:
         def _default_target(_: int) -> Any:
             return self._llm
 
-        def _default_advance(_: int) -> Optional[int]:
-            return self._current_model_index if self._switch_to_next_model() else None
-
         if model_name or response_format or model_kwargs:
             all_names = LLMRegistry.get_all_names()
             if model_name and model_name not in all_names:
@@ -282,19 +273,31 @@ class LLMService:
                 )
 
             start = all_names.index(model_name) if model_name else self._current_model_index
-            total = len(LLMRegistry.LLMS)
             get_target: Callable[[int], Any] = _override_target
-
-            def _override_advance(idx: int) -> Optional[int]:
-                return (idx + 1) % total
-
-            advance: Callable[[int], Optional[int]] = _override_advance
         else:
             start = self._current_model_index
             get_target = _default_target
-            advance = _default_advance
 
-        return await self._fallback_loop(messages, start, get_target, advance)
+        provider = LLMRegistry.get_provider(LLMRegistry.LLMS[start]["name"])
+        provider_indices = [
+            index
+            for index, entry in enumerate(LLMRegistry.LLMS)
+            if LLMRegistry.get_provider(entry["name"]) == provider
+        ]
+        start_position = provider_indices.index(start)
+        ordered_indices = provider_indices[start_position:] + provider_indices[:start_position]
+        positions = {index: position for position, index in enumerate(ordered_indices)}
+
+        def _advance(index: int) -> Optional[int]:
+            next_position = positions[index] + 1
+            if next_position >= len(ordered_indices):
+                return None
+            next_index = ordered_indices[next_position]
+            if not (model_name or response_format or model_kwargs) and not self._switch_to_model(next_index):
+                return None
+            return next_index
+
+        return await self._fallback_loop(messages, start, get_target, _advance, len(ordered_indices))
 
     async def _fallback_loop(
         self,
@@ -302,6 +305,7 @@ class LLMService:
         start: int,
         get_target: Callable[[int], Any],
         advance: Callable[[int], Optional[int]],
+        total: int,
     ) -> Any:
         """Shared fallback loop — try each model in turn until one succeeds.
 
@@ -310,6 +314,7 @@ class LLMService:
             start: Registry index to begin from.
             get_target: Returns the ``Runnable`` to invoke for a given index.
             advance: Returns the next index to try, or ``None`` to stop.
+            total: Number of models from the active provider to try.
 
         Returns:
             The first successful response.
@@ -317,7 +322,6 @@ class LLMService:
         Raises:
             RuntimeError: When all models have been exhausted.
         """
-        total = len(LLMRegistry.LLMS)
         current = start
         models_tried = 0
         last_error: Optional[Exception] = None

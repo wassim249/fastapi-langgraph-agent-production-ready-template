@@ -6,9 +6,10 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.121.0",
+    "anthropic>=1.6.0",
     "langchain>=1.0.5",
     "langchain-core>=1.0.4",
-    "langchain-openai>=1.0.2",
+    "langchain-anthropic>=1.7.2",
     "langfuse==3.9.1",
     "langgraph>=1.0.2",
     "langgraph-checkpoint-postgres>=3.0.1",
@@ -32,6 +33,8 @@ dependencies = [
     "asgiref>=3.8.1",
     "duckduckgo-search>=3.9.0",
     "langchain-community>=0.4.1",
+    "langchain-voyageai>=0.1.6",
+    "tiktoken>=0.9.0",
     "tqdm>=4.67.1",
     "colorama>=0.4.6",
     "ddgs>=9.6.0",
@@ -55,16 +58,6 @@ cache = [
     "redis>=7.4.0",
     "valkey[libvalkey]>=6.1.0",
 ]
-anthropic = [
-    "langchain-anthropic>=1.7.2",
-]
-ollama = [
-    "langchain-ollama>=1.1.0",
-]
-google-genai = [
-    "langchain-google-genai>=4.3.7",
-]
-
 [dependency-groups]
 dev = [
     "detect-secrets>=1.5.0",

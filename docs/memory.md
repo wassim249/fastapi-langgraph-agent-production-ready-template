@@ -56,10 +56,14 @@ After the LLM produces a response, memories are updated **in the background** vi
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `LONG_TERM_MEMORY_COLLECTION_NAME` | `longterm_memory` | pgvector collection name |
-| `LONG_TERM_MEMORY_MODEL` | `gpt-5-nano` | LLM used by mem0 to extract and process memories |
-| `LONG_TERM_MEMORY_EMBEDDER_MODEL` | `text-embedding-3-small` | Embedding model for semantic search |
+| `LONG_TERM_MEMORY_COLLECTION_NAME` | `longterm_memory_voyage` | pgvector collection name |
+| `LONG_TERM_MEMORY_MODEL` | `claude-sonnet-5-5` | Anthropic model used by mem0 to extract and process memories |
+| `LONG_TERM_MEMORY_EMBEDDER_MODEL` | `voyage-4-large` | Voyage model used for semantic-search embeddings |
+| `ANTHROPIC_API_KEY` | — | Used for chat completions and memory fact extraction |
+| `VOYAGE_API_KEY` | — | Used for memory embeddings |
 | `CACHE_TTL_SECONDS` | `60` | Memory search cache TTL |
+
+The Voyage collection is separate from the previous OpenAI collection because their vector dimensions differ. Existing records remain in the old collection and are not automatically re-embedded.
 
 ## Startup pre-warming
 

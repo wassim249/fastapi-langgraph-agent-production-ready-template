@@ -1,7 +1,9 @@
 """Long-term memory service using mem0 and pgvector with optional cache layer."""
 
 from langchain_core.messages import BaseMessage
+from langchain_voyageai import VoyageAIEmbeddings
 from mem0 import AsyncMemory
+from pydantic import SecretStr
 
 from app.core.cache import (
     cache_key,
@@ -22,12 +24,18 @@ class MemoryService:
 
     async def _get_memory(self) -> AsyncMemory:
         if self._memory is None:
+            embeddings = VoyageAIEmbeddings(
+                model=settings.LONG_TERM_MEMORY_EMBEDDER_MODEL,
+                api_key=SecretStr(settings.VOYAGE_API_KEY),
+                output_dimension=1024,
+            )
             self._memory = await AsyncMemory.from_config(
                 config_dict={
                     "vector_store": {
                         "provider": "pgvector",
                         "config": {
                             "collection_name": settings.LONG_TERM_MEMORY_COLLECTION_NAME,
+                            "embedding_model_dims": 1024,
                             "dbname": settings.POSTGRES_DB,
                             "user": settings.POSTGRES_USER,
                             "password": settings.POSTGRES_PASSWORD,
@@ -36,12 +44,18 @@ class MemoryService:
                         },
                     },
                     "llm": {
-                        "provider": "openai",
-                        "config": {"model": settings.LONG_TERM_MEMORY_MODEL},
+                        "provider": "anthropic",
+                        "config": {
+                            "model": settings.LONG_TERM_MEMORY_MODEL,
+                            "api_key": settings.ANTHROPIC_API_KEY,
+                        },
                     },
                     "embedder": {
-                        "provider": "openai",
-                        "config": {"model": settings.LONG_TERM_MEMORY_EMBEDDER_MODEL},
+                        "provider": "langchain",
+                        "config": {
+                            "model": embeddings,
+                            "embedding_dims": 1024,
+                        },
                     },
                     "custom_fact_extraction_prompt": load_memory_capture_prompt(),
                 }

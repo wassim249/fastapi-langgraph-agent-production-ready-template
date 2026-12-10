@@ -3,15 +3,19 @@
 import os
 import sys
 import time
+import logging
 from datetime import (
     datetime,
     timedelta,
 )
 from time import sleep
 
-import openai
+from anthropic import APIError, AsyncAnthropic
+from anthropic.types import Message
 from langfuse import Langfuse
 from langfuse.api.resources.commons.types.trace_with_details import TraceWithDetails
+from pydantic import ValidationError
+from tenacity import before_sleep_log, retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 from tqdm import tqdm
 
 # Fix import path for app module
@@ -39,13 +43,13 @@ class Evaluator:
     metrics, and uploading scores back to Langfuse.
 
     Attributes:
-        client: OpenAI client for API calls.
+        client: Anthropic client for evaluation calls.
         langfuse: Langfuse client for trace management.
     """
 
     def __init__(self):
-        """Initialize Evaluator with OpenAI and Langfuse clients."""
-        self.client = openai.AsyncOpenAI(api_key=settings.EVALUATION_API_KEY, base_url=settings.EVALUATION_BASE_URL)
+        """Initialize Evaluator with Anthropic and Langfuse clients."""
+        self.client = AsyncAnthropic(api_key=settings.EVALUATION_API_KEY)
         self.langfuse = Langfuse(
             public_key=settings.LANGFUSE_PUBLIC_KEY,
             secret_key=settings.LANGFUSE_SECRET_KEY,
@@ -154,7 +158,7 @@ class Evaluator:
                 has_output=bool(output),
             )
             return None
-        score = await self._call_openai(system_metric_prompt, input, output)
+        score = await self._call_anthropic(system_metric_prompt, input, output)
         if score:
             logger.info(
                 "metric_evaluation_completed",
@@ -166,8 +170,8 @@ class Evaluator:
             logger.error("metric_evaluation_failed", metric_name=metric_name)
         return score
 
-    async def _call_openai(self, metric_system_prompt: str, input: str, output: str) -> ScoreSchema | None:
-        """Call OpenAI API to evaluate a trace.
+    async def _call_anthropic(self, metric_system_prompt: str, input: str, output: str) -> ScoreSchema | None:
+        """Use Anthropic tool calling to return a validated evaluation score.
 
         Args:
             metric_system_prompt: System prompt defining the evaluation metric.
@@ -177,28 +181,39 @@ class Evaluator:
         Returns:
             ScoreSchema with evaluation results or None if API call failed.
         """
-        num_retries = 3
-        for _ in range(num_retries):
-            try:
-                response = await self.client.beta.chat.completions.parse(
-                    model=settings.EVALUATION_LLM,
-                    messages=[
-                        {"role": "system", "content": metric_system_prompt},
-                        {"role": "user", "content": f"Input: {input}\nGeneration: {output}"},
-                    ],
-                    response_format=ScoreSchema,
-                )
-                return response.choices[0].message.parsed
-            except Exception as e:
-                SLEEP_TIME = 10
-                logger.error(
-                    "openai_evaluation_call_failed",
-                    error=str(e),
-                    sleep_seconds=SLEEP_TIME,
-                )
-                sleep(SLEEP_TIME)
-                continue
-        return None
+        try:
+            response = await self._request_anthropic_score(metric_system_prompt, input, output)
+            score_block = next((block for block in response.content if block.type == "tool_use"), None)
+            if score_block is None:
+                raise ValueError("Anthropic evaluation response did not contain a score tool call")
+            return ScoreSchema.model_validate(score_block.input)
+        except (APIError, ValidationError, ValueError) as e:
+            logger.exception("anthropic_evaluation_call_failed", error=str(e))
+            return None
+
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=10),
+        retry=retry_if_exception_type(APIError),
+        before_sleep=before_sleep_log(logger, logging.WARNING),
+        reraise=True,
+    )
+    async def _request_anthropic_score(self, metric_system_prompt: str, input: str, output: str) -> Message:
+        response = await self.client.messages.create(
+            model=settings.EVALUATION_LLM,
+            max_tokens=settings.MAX_TOKENS,
+            system=metric_system_prompt,
+            messages=[{"role": "user", "content": f"Input: {input}\nGeneration: {output}"}],
+            tools=[
+                {
+                    "name": "submit_score",
+                    "description": "Return the evaluation score and concise reasoning.",
+                    "input_schema": ScoreSchema.model_json_schema(),
+                }
+            ],
+            tool_choice={"type": "tool", "name": "submit_score"},
+        )
+        return response
 
     def __fetch_traces(self) -> list[TraceWithDetails]:
         """Fetch traces from the past 24 hours without scores.

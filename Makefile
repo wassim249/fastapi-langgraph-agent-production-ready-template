@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-DOCKER_COMPOSE ?= docker-compose
+DOCKER_COMPOSE ?= docker compose
 ENV            ?= development
 VALID_ENVS     := development staging production test
 
@@ -28,7 +28,6 @@ run_with_env = bash -c "source scripts/set_env.sh $(ENV) && $(1)"
 # Setup
 # ---------------------------------------------------------------------------
 install:
-	pip install uv
 	uv sync
 	uv run pre-commit install
 

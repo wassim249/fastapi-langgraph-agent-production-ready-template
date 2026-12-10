@@ -27,8 +27,8 @@ cp .env.example .env.development
 
 | Variable | Default | Required | Description |
 | --- | --- | --- | --- |
-| `OPENAI_API_KEY` | — | Yes | OpenAI API key |
-| `DEFAULT_LLM_MODEL` | `gpt-5-mini` | No | Starting model — see [LLM Service](llm-service.md) for fallback order |
+| `ANTHROPIC_API_KEY` | — | Yes | Anthropic API key used by the agent, memory extraction, and evaluations |
+| `DEFAULT_LLM_MODEL` | `claude-sonnet-5-5` | No | Starting Claude model — see [LLM Service](llm-service.md) for fallback order |
 | `DEFAULT_LLM_TEMPERATURE` | `0.2` | No | Temperature for chat completions |
 | `MAX_TOKENS` | `2000` | No | Max tokens per LLM response |
 | `MAX_LLM_CALL_RETRIES` | `3` | No | Retries per model before switching to fallback |
@@ -41,9 +41,10 @@ cp .env.example .env.development
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `LONG_TERM_MEMORY_COLLECTION_NAME` | `longterm_memory` | pgvector collection name |
-| `LONG_TERM_MEMORY_MODEL` | `gpt-5-nano` | LLM used by mem0 to extract memories |
-| `LONG_TERM_MEMORY_EMBEDDER_MODEL` | `text-embedding-3-small` | Embedding model for semantic search |
+| `LONG_TERM_MEMORY_MODEL` | `claude-sonnet-5-5` | Claude model used by mem0 to extract memories |
+| `LONG_TERM_MEMORY_EMBEDDER_MODEL` | `voyage-4-large` | Voyage AI model used for semantic-search embeddings |
+| `LONG_TERM_MEMORY_COLLECTION_NAME` | `longterm_memory_voyage` | pgvector collection for Voyage vectors |
+| `VOYAGE_API_KEY` | — | Voyage AI API key used for embeddings |
 
 ---
 

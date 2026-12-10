@@ -27,7 +27,6 @@ from evals.evaluator import Evaluator
 DEFAULT_CONFIG = {
     "generate_report": True,
     "model": settings.EVALUATION_LLM,
-    "api_base": settings.EVALUATION_BASE_URL,
 }
 
 
@@ -194,7 +193,6 @@ def display_configuration(config: Dict[str, Any]) -> None:
     """
     print_title("Configuration")
     print_info(f"Model: {config['model']}")
-    print_info(f"API Base: {config['api_base']}")
     print_info(f"Generate Report: {'Yes' if config['generate_report'] else 'No'}")
 
 

@@ -58,13 +58,9 @@ echo "Database name: $(mask_env "${POSTGRES_DB:-${DB_NAME:-}}")"
 echo "Database user: $(mask_env "${POSTGRES_USER:-${DB_USER:-}}")"
 echo "API keys: ******** (masked for security)"
 
-# Build the Docker image with secrets but without showing them in console output
+# Build the Docker image without passing runtime secrets as build arguments.
 docker build --no-cache \
     --build-arg APP_ENV="$ENV" \
-    --build-arg OPENAI_API_KEY="$OPENAI_API_KEY" \
-    --build-arg LANGFUSE_PUBLIC_KEY="$LANGFUSE_PUBLIC_KEY" \
-    --build-arg LANGFUSE_SECRET_KEY="$LANGFUSE_SECRET_KEY" \
-    --build-arg JWT_SECRET_KEY="$JWT_SECRET_KEY" \
     -t fastapi-langgraph-template:"$ENV" .
 
 echo "Docker image fastapi-langgraph-template:$ENV built successfully"

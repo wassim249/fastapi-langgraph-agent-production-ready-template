@@ -75,6 +75,6 @@ Reports are saved to `evals/reports/evaluation_report_YYYYMMDD_HHMMSS.json`:
 The evaluator uses a separate LLM config so you can use a different (cheaper) model for judging:
 
 ```bash
-EVALUATION_LLM=gpt-5
-EVALUATION_API_KEY=...   # defaults to OPENAI_API_KEY if not set
+EVALUATION_LLM=claude-sonnet-5-5
+EVALUATION_API_KEY=...   # defaults to ANTHROPIC_API_KEY if not set
 ```
